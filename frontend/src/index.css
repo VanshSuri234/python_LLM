@@ -1,0 +1,7 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body { @apply bg-slate-900 text-slate-100 font-sans; }
+.glass { background: rgba(255,255,255,0.08); backdrop-filter: blur(8px); }
+.scrollbar-thin { scrollbar-width: thin; }
