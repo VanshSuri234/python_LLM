@@ -11,6 +11,10 @@ from .services.llm import init_client, close_client
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+# Suppress noisy libraries
+logging.getLogger("rapidocr").setLevel(logging.ERROR)
+
 settings = get_settings()
 
 def clean_temp_folder():
@@ -26,12 +30,11 @@ async def lifespan(app: FastAPI):
     logger.info("🚀 STARTUP: System Init...")
     clean_temp_folder()
     
-    # Singleton Model Warmup
-    ResourceManager.get_embedding_model()
-    ResourceManager.get_rerank_model()
-    ResourceManager.get_chroma_client()
+    # Singleton Model Warmup & NLTK Check
+    # This single call now handles NLTK, Embeddings, Reranker, and ChromaDB
+    ResourceManager.initialize_all()
     
-    # Network Init
+    # Network Init (Groq Async Client)
     await init_client()
     
     yield

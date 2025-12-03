@@ -24,7 +24,11 @@ class Settings(BaseSettings):
     # GUARDRAILS
     # Cross-Encoder scores are logits. For ms-marco, > 0 is usually relevant.
     # We set a stricter positive threshold to ensure high quality.
-    similarity_threshold: float = -50
+    threshold_factual: float = 0.45
+    
+    # Set to False to disable the heavy vision processing
+    enable_charts: bool = True
+    
     
     class Config:
         env_file = ".env"

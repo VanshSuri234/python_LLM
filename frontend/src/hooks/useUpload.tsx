@@ -29,8 +29,27 @@ export const DocumentsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setLastStatus(null)
     try {
       const resp = await uploadPDF(file)
-      setLastStatus(`Uploaded ${resp.filename} (${resp.pages}p / ${resp.chunks} chunks)`) 
-      await refresh()
+      setLastStatus(`Processing ${resp.filename}...`)
+      
+      // Poll for completion
+      let attempts = 0
+      const maxAttempts = 360 // 30 minutes timeout
+      
+      while (attempts < maxAttempts) {
+        await new Promise(resolve => setTimeout(resolve, 5000)) // Poll every 5 seconds
+        attempts++
+        
+        const docs = await listDocuments()
+        setDocuments(docs)
+        
+        const found = docs.find((d: any) => d.filename === resp.filename)
+        if (found) {
+          setLastStatus(`Uploaded ${found.filename} (${found.pages}p / ${found.chunks} chunks)`)
+          return
+        }
+      }
+      
+      setLastStatus(`Processing timeout for ${resp.filename}. It may appear later.`)
     } catch (e: any) {
       setLastStatus(`Upload failed: ${e.message || 'error'}`)
     } finally {
