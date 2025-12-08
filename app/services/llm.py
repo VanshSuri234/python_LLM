@@ -8,7 +8,6 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
-# Use Fast model for Routing, Quality model for Answering
 SUPPORTED_MODELS = {"fast": "llama-3.1-8b-instant", "quality": "llama-3.3-70b-versatile"}
 OFFICIAL_REFUSAL_PHRASE = "I cannot answer from the uploaded documents."
 
@@ -16,7 +15,6 @@ _http_client = None
 
 async def init_client():
     global _http_client
-    # Timeout set to 120s to handle long summaries
     _http_client = httpx.AsyncClient(timeout=120.0, limits=httpx.Limits(max_keepalive_connections=20))
 
 async def close_client():
@@ -24,7 +22,7 @@ async def close_client():
 
 async def classify_intent(query: str) -> Dict[str, str]:
     """
-    Classifies intent AND rewrites the query.
+    Classifies intent AND rewrites the query to fix typos/grammar.
     Returns: {"intent": "factual", "query": "corrected query"}
     """
     # Default fallback if API fails
@@ -32,7 +30,7 @@ async def classify_intent(query: str) -> Dict[str, str]:
     
     if not settings.groq_api_key: return default_resp
     
-    # Dynamically add Chart option if enabled
+    # NEW: Dynamically add Chart option if enabled
     chart_option = ""
     if settings.enable_charts:
         chart_option = "3. 'chart': Asking about visual data, graphs, trends, candles, RSI, MACD, or specific figures/tables mentioned in the text.\n"
@@ -40,7 +38,7 @@ async def classify_intent(query: str) -> Dict[str, str]:
     prompt = (
         "You are a query optimizer. Analyze the user's query.\n"
         "1. 'factual': Asking for specific definitions, general questions, data, numbers, dates, names, or specific concepts. (e.g. 'What is X?', 'Who is Y?', 'Revenue?', 'Define Z')\n"
-        "2. 'analysis': Asking for broad summaries, overviews, ratings, tone analysis, or entire document synthesis. (e.g. 'Summarize this', 'Rate this', 'Main themes')\n"
+        "2. 'analysis': Asking for broad summaries, overviews, ratings, tone analysis, or entire document synthesis. (e.g. 'Summarize this', 'Rate this', 'Main themes', 'What is in the table of contents?')\n"
         f"{chart_option}"
         "2. Rewrite the query to be clear, professional, and fix any typos/spacing errors (e.g. 'captheorem' -> 'CAP theorem').\n"
         "   - Keep it concise. Do not answer the question.\n\n"
@@ -82,9 +80,6 @@ async def classify_intent(query: str) -> Dict[str, str]:
         # Get rewritten query (or fallback to original)
         rewritten = parsed.get("query", query).strip()
         
-        # LOGGING: Verify intent selection
-        logger.info(f"🧠 Intent Classifier: {intent.upper()} for query '{rewritten}'")
-        
         return {"intent": intent, "query": rewritten}
         
     except Exception as e:
@@ -93,11 +88,11 @@ async def classify_intent(query: str) -> Dict[str, str]:
 
 def build_prompt(context: List[Dict], intent: str = "factual") -> str:
     """
-    Constructs the system prompt with strict citation rules and Markdown support.
+    Constructs the system prompt with strict citation rules and structure awareness.
     """
     # DEBUG LOGGING: Check which charts are being sent to the LLM
     if intent == "chart":
-        chart_chunks = [c for c in context if "CHART/" in c.get("text", "") or "VISUAL ANALYSIS" in c.get("text", "")]
+        chart_chunks = [c for c in context if "CHART" in c.get("text", "") or "VISUAL" in c.get("text", "")]
         if chart_chunks:
             logger.info(f"📊 Sending {len(chart_chunks)} chart descriptions to LLM:")
             for i, c in enumerate(chart_chunks):
@@ -106,7 +101,6 @@ def build_prompt(context: List[Dict], intent: str = "factual") -> str:
             logger.warning("⚠️ Intent is 'chart' but NO chart chunks were retrieved from Vector DB!")
 
     # Build context string with explicit page markers
-    # We now expect Markdown content from Docling
     ctx_str = ""
     for c in context:
         page_num = c['metadata'].get('page_no', 'Unknown')
@@ -114,31 +108,31 @@ def build_prompt(context: List[Dict], intent: str = "factual") -> str:
         ctx_str += f"\n--- START SOURCE (Page {page_num}) ---\n{text}\n--- END SOURCE ---\n"
     
     base_rules = (
-        "You are a corporate AI assistant. You will be provided with document excerpts in **Markdown format**.\n"
-        "1. **READING TABLES:** The context contains tables formatted with pipes (|). Read row-by-row to extract precise values.\n"
-        "2. **USING INDICES:** If the context includes a 'List of Figures' or 'Table of Contents', use it to locate where specific data resides.\n"
-        "3. **CITATIONS:** You MUST cite the source page for every key point using the format [Source: Page X].\n"
+        "You are a corporate AI assistant. Your goal is to be helpful and grounded in the provided documents.\n"
+        "IMPORTANT CITATION RULE: You must cite the source page for every key point using the format [Source: Page X].\n"
     )
     
+    # MERGED LOGIC: Charts and Analysis
     if intent == "analysis" or intent == "chart":
         specific_instructions = (
-            "Task: Provide a high-level analysis or summary based on the available chunks.\n"
-            "- Synthesize themes across pages.\n"
-            "- If the text describes a **Chart** (marked as 'CHART/FIGURE ANALYSIS'), explain the trends, key values (Open/High/Low/Close), and indicators described.\n"
-            "- If you see a 'List of Figures', mention which page the relevant chart can be found on.\n"
-            "CRITICAL SAFETY CHECK: If chunks are completely unrelated to the request, "
+            "Task: Provide a high-level analysis, summary, or rating based on the available chunks. "
+            "Synthesize general themes. You may generalize if the text supports it.\n"
+            "If the text describes a Chart (e.g. 'CHART VISUAL ANALYSIS'), explain the visual trends, indicators, and key values described.\n"
+            "If the user asks about the 'List of Figures' or 'Table of Contents', look for list-like structures in the text and use them as a map.\n"
+            "If the user asks to 'Rate' the document, evaluate the quality, depth, and clarity of the text provided in the chunks.\n"
+            "CRITICAL SAFETY CHECK: If the chunks are gibberish or completely unrelated (e.g. user asks about 'cooking' but chunks are 'finance'), "
             f"respond ONLY with: '{OFFICIAL_REFUSAL_PHRASE}'."
         )
     else:
         # Strict rules for facts
         specific_instructions = (
-            "Task: Answer the specific question using ONLY the provided context.\n"
-            "- Do not use outside knowledge.\n"
-            "- If the exact answer is not in the text, state 'Not found in document'.\n"
-            "- Do not guess numbers. If a table cell is empty, state that data is missing."
+            "Task: Answer the specific question using ONLY the provided context. "
+            "Do not use outside knowledge. "
+            "If the exact answer is not in the text, state 'Not found in document'. "
+            "Do not guess numbers or names."
         )
 
-    return f"{base_rules}\n{specific_instructions}\n\nContext:\n{ctx_str}"
+    return f"{base_rules}\n{specific_instructions}\nContext:\n{ctx_str}"
 
 async def call_groq(messages: List[Dict]) -> str:
     if not settings.groq_api_key: return "API Key Missing."

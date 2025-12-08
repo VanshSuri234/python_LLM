@@ -21,7 +21,7 @@ from docling.datamodel.base_models import InputFormat
 # --- LOGIC IMPORTS ---
 from app.services.ingestion import build_chunks_from_docling
 try:
-    from app.chart.ingestor import process_charts_from_docling
+    from app.charts.ingestor import process_charts_from_docling
 except ImportError:
     process_charts_from_docling = None
 
@@ -59,7 +59,7 @@ def run_docling_pipeline(file_path: str, filename: str):
         # 4. Accelerator (Low Memory Mode)
         pipeline_options.accelerator_options = AcceleratorOptions(
             num_threads=4, 
-            device=AcceleratorDevice.CPU
+            device=AcceleratorDevice.CUDA
         )
 
         converter = DocumentConverter(format_options={

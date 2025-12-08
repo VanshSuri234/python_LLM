@@ -82,12 +82,12 @@ def build_chunks_from_docling(docling_doc, filename: str) -> List[Dict]:
                 continue
 
             # 2. Filter: Skip images/formulas in Text Stream (Handled by Chart Ingestor)
-            if item.label in [DocItemLabel.PICTURE, DocItemLabel.FIGURE, DocItemLabel.FORMULA]:
+            if item.label in [DocItemLabel.PICTURE, DocItemLabel.FORMULA]:
                 continue
             
             # 3. Content: Prefer Markdown (preserves Tables/Lists) > Text
             if hasattr(item, "export_to_markdown"):
-                text = item.export_to_markdown()
+                text = item.export_to_markdown(doc=docling_doc)
             elif hasattr(item, "text"):
                 text = item.text
             else:
