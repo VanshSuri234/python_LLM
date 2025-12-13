@@ -10,6 +10,8 @@ class DocumentInfo(BaseModel):
     filename: str
     chunks: int
     pages: int
+    # --- NEW: Status Tracking ---
+    is_processing: bool = False
 
 class Message(BaseModel):
     role: str

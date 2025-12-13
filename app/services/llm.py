@@ -135,15 +135,43 @@ def build_prompt(context: List[Dict], intent: str = "factual") -> str:
     return f"{base_rules}\n{specific_instructions}\nContext:\n{ctx_str}"
 
 async def call_groq(messages: List[Dict]) -> str:
-    if not settings.groq_api_key: return "API Key Missing."
+    if not settings.groq_api_key:
+        return "API Key Missing."
+
+    # 🔒 HARD FORMAT ENFORCEMENT
+    bullet_system_message = {
+        "role": "system",
+        "content": (
+            "OUTPUT FORMAT RULES (MANDATORY):\n"
+            "- Respond ONLY using bullet points.\n"
+            "- Use '-' as the bullet marker.\n"
+            "- Do NOT use numbered lists.\n"
+            "- Do NOT write paragraphs or prose.\n"
+            "- Do NOT add introductions or conclusions.\n"
+            "- Each bullet must contain exactly ONE fact or insight.\n"
+            "- Every bullet MUST include a citation like [Source: Page X].\n"
+            "- If the answer is not found, output exactly ONE bullet:\n"
+            "  - I cannot answer from the uploaded documents."
+        )
+    }
+
+    messages = [bullet_system_message] + messages
+
     try:
         resp = await _http_client.post(
             GROQ_CHAT_URL,
             headers={"Authorization": f"Bearer {settings.groq_api_key}"},
-            json={"model": SUPPORTED_MODELS["quality"], "messages": messages, "temperature": 0}
+            json={
+                "model": SUPPORTED_MODELS["quality"],
+                "messages": messages,
+                "temperature": 0,
+                "top_p": 1,
+                "max_tokens": 512
+            }
         )
         resp.raise_for_status()
         return resp.json()["choices"][0]["message"]["content"]
+
     except Exception as e:
         logger.error(f"LLM Error: {e}")
         return "Error generating response."

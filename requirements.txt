@@ -4,6 +4,10 @@ python-multipart
 pydantic
 pydantic-settings
 httpx
+numpy
+vllm
+nltk
+xformers
 # pdfplumber==0.10.4
 pdf2image
 pytesseract

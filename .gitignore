@@ -20,7 +20,7 @@ share/python-wheels/
 .installed.cfg
 *.egg
 MANIFEST
-
+frontend/node_modules
 # Virtual Environment
 venv/
 env/
